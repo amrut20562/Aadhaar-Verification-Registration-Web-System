@@ -1,0 +1,28 @@
+# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Python Cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE files
+.vscode/
+.idea/
+
+# Project Data & Datasets (Avoid uploading large dataset files to GitHub)
+cache/
+dataset/
+uploads/
+datagen/dataset/
+datagen/face/
+datagen/sorted/
+datagen/aadhaar_cards_female/
+datagen/aadhaar_cards_male/
+datagen/gender_model.h5
+
+# OS specific files
+.DS_Store
+Thumbs.db

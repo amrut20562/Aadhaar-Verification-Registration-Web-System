@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Aadhaar Verification & Registration</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    #tabIndicator {
+      position: absolute;
+      bottom: 0;
+      height: 3px;
+      border-radius: 2px;
+      transition: all 0.3s ease;
+    }
+    .tab-container {
+      position: relative;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-r from-blue-100 via-white to-blue-100 min-h-screen flex items-center justify-center">
+
+  <div class="w-full max-w-3xl p-8 bg-white shadow-2xl rounded-2xl">
+    <h1 class="text-3xl font-bold text-center text-blue-700 mb-6">Aadhaar Verification & Registration</h1>
+
+    <!-- Tabs -->
+    <div class="flex justify-center mb-6 space-x-6 tab-container">
+      <button id="verifyTab" class="tab-btn px-4 py-2 rounded-lg shadow-md bg-blue-600 text-white transition-colors duration-300">Verify Aadhaar</button>
+      <button id="registerTab" class="tab-btn px-4 py-2 rounded-lg shadow-md bg-gray-200 text-gray-700 transition-colors duration-300">Register Aadhaar</button>
+      <div id="tabIndicator" class="bg-blue-600 h-1"></div>
+    </div>
+
+    <!-- Verify Aadhaar -->
+    <div id="verifySection" class="space-y-4">
+      <div id="dropZoneVerify" class="w-full h-40 border-4 border-dashed border-blue-400 flex items-center justify-center text-gray-600 rounded-xl cursor-pointer hover:bg-blue-50" role="button">
+        Drag & Drop Aadhaar Card (Verify) or Click to Upload
+      </div>
+      <input type="file" id="fileInputVerify" class="hidden" accept="image/*">
+
+      <!-- Preview Container -->
+      <div id="verifyPreview" class="hidden mt-2 text-center">
+        <p id="verifyFileName" class="text-gray-700 font-semibold"></p>
+        <img id="verifyImagePreview" class="mx-auto mt-2 max-h-48 rounded-lg shadow-md" src="" alt="Aadhaar Preview">
+      </div>
+
+      <button id="verifyBtn" onclick="uploadAadhar('/verify')" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow-md">Verify Aadhaar</button>
+    </div>
+
+    <!-- Register Aadhaar -->
+    <div id="registerSection" class="hidden space-y-4">
+      <div id="dropZoneRegister" class="w-full h-40 border-4 border-dashed border-green-400 flex items-center justify-center text-gray-600 rounded-xl cursor-pointer hover:bg-green-50" role="button">
+        Drag & Drop Aadhaar Card (Register) or Click to Upload
+      </div>
+      <input type="file" id="fileInputRegister" class="hidden" accept="image/*">
+
+      <!-- Preview Container -->
+      <div id="registerPreview" class="hidden mt-2 text-center">
+        <p id="registerFileName" class="text-gray-700 font-semibold"></p>
+        <img id="registerImagePreview" class="mx-auto mt-2 max-h-48 rounded-lg shadow-md" src="" alt="Aadhaar Preview">
+      </div>
+
+      <button id="registerBtn" onclick="uploadAadhar('/register')" disabled class="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow-md">Register Aadhaar</button>
+    </div>
+
+    <!-- Result Section -->
+    <div id="result" class="mt-6 hidden p-6 bg-gray-50 rounded-xl shadow-md"></div>
+  </div>
+
+  <script>
+    const verifyTab = document.getElementById("verifyTab");
+    const registerTab = document.getElementById("registerTab");
+    const verifySection = document.getElementById("verifySection");
+    const registerSection = document.getElementById("registerSection");
+    const tabIndicator = document.getElementById("tabIndicator");
+
+    const verifyBtn = document.getElementById("verifyBtn");
+    const registerBtn = document.getElementById("registerBtn");
+
+    function setActiveTab(active) {
+      const tabs = [
+        { btn: verifyTab, section: verifySection, activeBg: 'bg-blue-600', activeText: 'text-white', inactiveBg: 'bg-gray-200', inactiveText: 'text-gray-700' },
+        { btn: registerTab, section: registerSection, activeBg: 'bg-green-600', activeText: 'text-white', inactiveBg: 'bg-gray-200', inactiveText: 'text-gray-700' }
+      ];
+
+      tabs.forEach(tab => {
+        if ((active === 'verify' && tab.btn === verifyTab) || (active === 'register' && tab.btn === registerTab)) {
+          tab.section.classList.remove('hidden');
+          tab.btn.classList.add(tab.activeBg, tab.activeText);
+          tab.btn.classList.remove(tab.inactiveBg, tab.inactiveText);
+        } else {
+          tab.section.classList.add('hidden');
+          tab.btn.classList.remove(tab.activeBg, tab.activeText);
+          tab.btn.classList.add(tab.inactiveBg, tab.inactiveText);
+        }
+      });
+
+      moveIndicator();
+      clearUI(); 
+    }
+
+    function moveIndicator() {
+      const activeBtn = !verifySection.classList.contains('hidden') ? verifyTab : registerTab;
+      tabIndicator.style.width = activeBtn.offsetWidth;
+      tabIndicator.style.left = activeBtn.offsetLeft;
+      tabIndicator.style.backgroundColor = !verifySection.classList.contains('hidden') ? '#2563eb' : '#16a34a';
+    }
+
+    // Reload with tab param
+    verifyTab.onclick = () => window.location.href = "/?tab=verify";
+    registerTab.onclick = () => window.location.href = "/?tab=register";
+
+    window.onload = () => {
+      const params = new URLSearchParams(window.location.search);
+      const activeTab = params.get("tab") || "verify";
+      setActiveTab(activeTab);
+    };
+
+    // Drag & Drop setup
+    function setupDragAndDrop(dropZoneId, inputId, hoverClass) {
+      const dropZone = document.getElementById(dropZoneId);
+      const fileInput = document.getElementById(inputId);
+
+      dropZone.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add(hoverClass); });
+      dropZone.addEventListener("dragleave", () => dropZone.classList.remove(hoverClass));
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove(hoverClass);
+        if (e.dataTransfer.files.length) fileInput.files = e.dataTransfer.files;
+        fileInput.dispatchEvent(new Event("change"));
+      });
+    }
+
+    setupDragAndDrop("dropZoneVerify", "fileInputVerify", "bg-blue-50");
+    setupDragAndDrop("dropZoneRegister", "fileInputRegister", "bg-green-50");
+
+    document.addEventListener("dragover", e => e.preventDefault());
+    document.addEventListener("drop", e => e.preventDefault());
+
+    // Verify preview
+    const fileInputVerify = document.getElementById("fileInputVerify");
+    const verifyPreview = document.getElementById("verifyPreview");
+    const verifyFileName = document.getElementById("verifyFileName");
+    const verifyImagePreview = document.getElementById("verifyImagePreview");
+
+    fileInputVerify.addEventListener("change", () => {
+      if (fileInputVerify.files && fileInputVerify.files[0]) {
+        const file = fileInputVerify.files[0];
+        verifyFileName.textContent = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          verifyImagePreview.src = e.target.result;
+          verifyPreview.classList.remove("hidden");
+          verifyBtn.disabled = false; // enable button
+        };
+        reader.readAsDataURL(file);
+      } else {
+        verifyPreview.classList.add("hidden");
+        verifyImagePreview.src = "";
+        verifyFileName.textContent = "";
+        verifyBtn.disabled = true; // disable button
+      }
+    });
+
+    // Register preview
+    const fileInputRegister = document.getElementById("fileInputRegister");
+    const registerPreview = document.getElementById("registerPreview");
+    const registerFileName = document.getElementById("registerFileName");
+    const registerImagePreview = document.getElementById("registerImagePreview");
+
+    fileInputRegister.addEventListener("change", () => {
+      if (fileInputRegister.files && fileInputRegister.files[0]) {
+        const file = fileInputRegister.files[0];
+        registerFileName.textContent = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          registerImagePreview.src = e.target.result;
+          registerPreview.classList.remove("hidden");
+          registerBtn.disabled = false; // enable button
+        };
+        reader.readAsDataURL(file);
+      } else {
+        registerPreview.classList.add("hidden");
+        registerImagePreview.src = "";
+        registerFileName.textContent = "";
+        registerBtn.disabled = true; // disable button
+      }
+    });
+
+    // Upload Aadhaar
+    async function uploadAadhar(endpoint) {
+      let fileInput = endpoint === "/verify" ? fileInputVerify : fileInputRegister;
+      if (fileInput.files.length === 0) return;
+
+      let formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      try {
+        const res = await fetch(endpoint, { method: "POST", body: formData });
+        const data = await res.json();
+        displayResult(endpoint, data);
+      } catch (err) {
+        alert("Error uploading Aadhaar. Please try again.");
+        console.error(err);
+      }
+    }
+
+    // Display Result (same as before)
+    function displayResult(endpoint, data) {
+      const resultDiv = document.getElementById("result");
+      resultDiv.classList.remove("hidden");
+      if (endpoint === "/verify") {
+      if (data.error === "Face does not match") {
+  resultDiv.innerHTML = `
+    <h2 class="text-2xl font-bold text-red-600">❌ Face Does Not Match</h2>
+    <div class="mt-4">
+      <p class="font-semibold">Face Match: ${data.face_match_percent}%</p>
+    </div>
+    <div class="mt-4">
+      <p class="font-semibold">OCR Match: ${data.ocr_match_percent}%</p>
+    </div>
+    <div class="mt-4">
+      <p class="font-semibold text-red-600">Mismatched Data:</p>
+      <p class="text-sm text-gray-700">${data.mismatched_fields?.join(", ") || "None"}</p>
+    </div>
+  `;
+  return;
+}
+        if (data.match_found) {
+          resultDiv.innerHTML = `
+            <h2 class="text-2xl font-bold text-green-600">✅ Aadhaar Verified</h2>
+            <p class="mt-2 text-gray-700">Matched Aadhaar ID: <span class="font-mono">${data.aadhar_id}</span></p>
+            <div class="mt-4">
+              <p class="font-semibold">Face Match: ${data.face_match_percent}%</p>
+              <div class="w-full bg-gray-200 rounded-full h-3">
+                <div class="bg-green-500 h-3 rounded-full" style="width:${data.face_match_percent}%"></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <p class="font-semibold">OCR Match: ${data.ocr_match_percent}%</p>
+              <div class="w-full bg-gray-200 rounded-full h-3">
+                <div class="bg-blue-500 h-3 rounded-full" style="width:${data.ocr_match_percent}%"></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <p class="font-semibold">QR Match: ${data.qr_match ? "✅ Yes" : "❌ No"}</p>
+            </div>`;
+        } else {
+          resultDiv.innerHTML = `
+            <h2 class="text-2xl font-bold text-red-600">❌ Aadhaar Not Verified</h2>
+            <div class="mt-4">
+              <p class="font-semibold">Face Match: ${data.face_match_percent}%</p>
+              <div class="w-full bg-gray-200 rounded-full h-3">
+                <div class="bg-red-500 h-3 rounded-full" style="width:${data.face_match_percent}%"></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <p class="font-semibold">OCR Match: ${data.ocr_match_percent}%</p>
+              <div class="w-full bg-gray-200 rounded-full h-3">
+                <div class="bg-orange-500 h-3 rounded-full" style="width:${data.ocr_match_percent}%"></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <p class="font-semibold">QR Match: ${data.qr_match ? "✅ Yes" : "❌ No"}</p>
+            </div>`;
+        }
+      } else {
+        if (data.success) {
+          let fileName = fileInputRegister.files[0]?.name || "";
+          resultDiv.innerHTML = `
+            <h2 class="text-2xl font-bold text-green-600">✅ ${data.message}</h2>
+            <div class="mt-4 text-center">
+              <p class="font-semibold text-gray-700">${fileName}</p>
+              <img class="mx-auto mt-2 max-h-48 rounded-lg shadow-md" src="${registerPreview.querySelector("img").src}" alt="Aadhaar Preview">
+            </div>`;
+        } else if (data.error) {
+          resultDiv.innerHTML = `<h2 class="text-2xl font-bold text-red-600">❌ ${data.error}</h2>`;
+        } else {
+          resultDiv.innerHTML = `<h2 class="text-2xl font-bold text-red-600">❌ Unknown error occurred</h2>`;
+        }
+      }
+    }
+
+    // Clear previews + result
+    function clearUI() {
+      verifyPreview.classList.add("hidden");
+      verifyFileName.textContent = "";
+      verifyImagePreview.src = "";
+      verifyBtn.disabled = true;
+
+      registerPreview.classList.add("hidden");
+      registerFileName.textContent = "";
+      registerImagePreview.src = "";
+      registerBtn.disabled = true;
+
+      document.getElementById("result").classList.add("hidden");
+      document.getElementById("result").innerHTML = "";
+    }
+  </script>
+
+</body>
+</html>
