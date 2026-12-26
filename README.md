@@ -127,4 +127,3 @@ Run `python -m unittest -v test_app` from the project root. The tests use fictio
 | Text similarity is unavailable | Confirm Tesseract can read both languages and that the indexed record contains OCR text. |
 | File name already in use | Verify an existing card, or give a different card a unique filename. |
 
-Developed by the Aadhaar Verification team.
