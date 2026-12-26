@@ -5,7 +5,7 @@ import re               # For cleaning OCR text (regex)
 import numpy as np      # For handling numerical arrays (face encodings, IDs)
 import pytesseract      # OCR (Optical Character Recognition) to extract text
 import face_recognition # For face detection and encoding
-from pyzbar.pyzbar import decode  # To read QR codes
+from utils import decode_qr
 from PIL import Image   # To load and process images
 
 # ---------------- CONFIG ----------------
@@ -34,13 +34,7 @@ def extract_text_and_qr(image):
     # Run OCR with English + Hindi
     text = pytesseract.image_to_string(image, lang="eng+hin")
 
-    # Try to detect QR codes
-    qr_data = None
-    qr_codes = decode(image)
-    if qr_codes:  # If QR found, take the first one
-        qr_data = qr_codes[0].data.decode("utf-8")
-
-    return text, qr_data
+    return text, decode_qr(image)
 
 
 def extract_face_encoding(image):

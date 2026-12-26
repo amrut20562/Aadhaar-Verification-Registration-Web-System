@@ -1,12 +1,17 @@
 # Import libraries
-from PIL import Image, ImageEnhance, ImageFilter  # For image loading and preprocessing
+from PIL import Image
 import json          # For reading/writing Aadhaar database (JSON format)
 import numpy as np   # For numerical arrays (face encodings)
 import os            # For file/directory handling
 import cv2           # OpenCV, used for reading and processing images
 import face_recognition  # Face recognition library for encodings & comparisons
 import pytesseract   # OCR (Optical Character Recognition) for text extraction
-from pyzbar.pyzbar import decode  # For decoding QR codes from Aadhaar
+
+try:
+    from pyzbar.pyzbar import decode
+except (ImportError, OSError):
+    # Some systems lack the native ZBar library. OpenCV also reads QR codes.
+    decode = None
 
 # -------------------------
 # File paths (cache folder)
@@ -129,28 +134,31 @@ def compare_face(encoding, known_encodings, tolerance=0.5):
 def extract_text_ocr(image_path):
     """
     Extract text from Aadhaar card using Tesseract OCR.
-    Returns cleaned text or error message.
+    Return empty text when OCR is unavailable. Errors are never match data.
     """
     try:
         # Use Tesseract with English + Hindi (Devanagari)
-        text = pytesseract.image_to_string(Image.open(image_path), lang="eng+hin")
-        return text.strip()  # Remove leading/trailing spaces
-    except Exception as e:
-        return f"OCR Error: {str(e)}"
+        with Image.open(image_path) as image:
+            return pytesseract.image_to_string(image, lang="eng+hin").strip()
+    except (OSError, pytesseract.TesseractError, pytesseract.TesseractNotFoundError):
+        return ""
 
 
 # -------------------------
 # QR Helper
 # -------------------------
-def extract_qr_data(image_path):
-    """
-    Extract QR code data from Aadhaar card.
-    Returns decoded text if QR found, else None.
-    """
+def decode_qr(image):
+    """Read a text QR code from a Pillow image, or return None."""
     try:
-        qr_data = decode(Image.open(image_path))  # Try decoding QR
-        if qr_data:
-            return qr_data[0].data.decode("utf-8")  # Return first QR code found
+        if decode is not None:
+            codes = decode(image)
+            return codes[0].data.decode("utf-8") if codes else None
+        text, _, _ = cv2.QRCodeDetector().detectAndDecode(np.asarray(image.convert("L")))
+        return text or None
+    except (UnicodeDecodeError, cv2.error):
         return None
-    except Exception as e:
-        return f"QR Error: {str(e)}"
+
+
+def extract_qr_data(image_path):
+    with Image.open(image_path) as image:
+        return decode_qr(image)
