@@ -1,10 +1,11 @@
 # ---------------------- IMPORTS ----------------------
 
 from flask import Flask, request, jsonify, render_template
+from werkzeug.utils import secure_filename
 import os
 import tempfile
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 # Import utility functions
 from utils import (
@@ -23,18 +24,16 @@ app = Flask(__name__)
 # Load database into memory
 db, faces, ids = load_database()
 
-DATASET_DIR = "dataset"
-UPLOAD_DIR = "uploads"
+DATASET_DIR = os.path.join(os.path.dirname(__file__), "dataset")
 
 os.makedirs(DATASET_DIR, exist_ok=True)
-os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 # ---------------------- HOME ----------------------
 
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return render_template("index.html", record_count=len(db))
 
 
 # ---------------------- VERIFY AADHAAR ----------------------
@@ -49,7 +48,7 @@ def verify_aadhaar():
     file = request.files["file"]
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp:
-        file.save(tmp.name)
+        file.save(tmp)
         temp_path = tmp.name
 
     try:
@@ -57,7 +56,7 @@ def verify_aadhaar():
         qr_match = False
         face_match = False
         face_match_percent = -1
-        ocr_match_percent = 0
+        ocr_match_percent = None
         mismatched_fields = []
 
         # ---------------- QR MATCH (Highest Priority) ----------------
@@ -73,7 +72,9 @@ def verify_aadhaar():
 
         # ---------------- FACE MATCH ----------------
         encoding = extract_face_encoding(temp_path)
-        idx, similarity = compare_face(encoding, faces)
+        # A face from a different record cannot confirm the QR candidate.
+        candidates = faces[ids == aadhar_id] if qr_match else faces
+        idx, similarity = compare_face(encoding, candidates)
 
         if idx is not None:
             face_match = True
@@ -87,7 +88,7 @@ def verify_aadhaar():
         ocr_text = extract_text_ocr(temp_path)
         db_ocr = db.get(aadhar_id, {}).get("ocr", "") if aadhar_id else ""
 
-        if db_ocr and ocr_text:
+        if db_ocr and not db_ocr.startswith("OCR Error:") and ocr_text:
             from difflib import SequenceMatcher
 
             ocr_match_percent = round(
@@ -105,6 +106,8 @@ def verify_aadhaar():
         if aadhar_id and not face_match:
             return jsonify({
                 "error": "Face does not match",
+                "face_detected": encoding is not None,
+                "qr_match": qr_match,
                 "face_match_percent": face_match_percent,
                 "ocr_match_percent": ocr_match_percent,
                 "mismatched_fields": mismatched_fields
@@ -113,6 +116,7 @@ def verify_aadhaar():
         # ---------------- FINAL RESPONSE ----------------
         response = {
             "match_found": bool(aadhar_id and face_match),
+            "face_detected": encoding is not None,
             "aadhar_id": aadhar_id,
             "face_match_percent": face_match_percent,
             "ocr_match_percent": ocr_match_percent,
@@ -122,6 +126,8 @@ def verify_aadhaar():
 
         return jsonify(response), 200
 
+    except UnidentifiedImageError:
+        return jsonify({"error": "Could not read this image. Choose another file."}), 400
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
@@ -141,32 +147,38 @@ def register_aadhar():
     if file.filename == "":
         return jsonify({"error": "No selected file"}), 400
 
-    temp_path = os.path.join(tempfile.gettempdir(), file.filename)
-    file.save(temp_path)
+    filename = secure_filename(file.filename)
+    if not filename or not filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return jsonify({"error": "Choose a JPG, PNG or WebP image with a file name."}), 400
+
+    dataset_path = os.path.join(DATASET_DIR, filename)
+    if filename in db or os.path.exists(dataset_path):
+        return jsonify({"error": "That file name is already in use. Verify this card or rename the image."}), 409
+
+    with tempfile.NamedTemporaryFile(dir=DATASET_DIR, delete=False, suffix=".tmp") as tmp:
+        temp_path = tmp.name
+        file.save(tmp)
 
     try:
-        img = Image.open(temp_path).convert("RGB")
+        with Image.open(temp_path) as image:
+            image.verify()
 
         text = extract_text_ocr(temp_path)
         qr = extract_qr_data(temp_path)
         face_vec = extract_face_encoding(temp_path)
 
         if face_vec is None:
-            os.remove(temp_path)
             return jsonify({"error": "No face detected"}), 400
 
         # Prevent duplicate QR registrations
         for entry in db.values():
             if entry.get("qr") and qr and entry["qr"] == qr:
-                os.remove(temp_path)
                 return jsonify({"error": "Aadhaar already exists in dataset"}), 400
 
-        dataset_path = os.path.join(os.path.dirname(__file__), "dataset", file.filename)
-        os.makedirs(os.path.dirname(dataset_path), exist_ok=True)
         os.rename(temp_path, dataset_path)
 
         # Update DB
-        db[file.filename] = {
+        db[filename] = {
             "ocr": text,
             "qr": qr
         }
@@ -174,25 +186,28 @@ def register_aadhar():
         # Update face arrays safely
         if faces.size:
             faces = np.vstack([faces, face_vec])
-            ids = np.append(ids, file.filename)
+            ids = np.append(ids, filename)
         else:
             faces = np.array([face_vec])
-            ids = np.array([file.filename])
+            ids = np.array([filename])
 
         save_database(db, faces, ids)
 
         return jsonify({
             "success": True,
+            "filename": filename,
+            "record_count": len(db),
             "message": "Aadhaar registered successfully!"
         }), 200
 
-    except Exception as e:
+    except UnidentifiedImageError:
+        return jsonify({"error": "Could not read this image. Choose another file."}), 400
+    except Exception:
+        app.logger.exception("Card registration failed")
+        return jsonify({"error": "Registration failed. Check the image and try again."}), 500
+    finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
-
-        return jsonify({
-            "error": f"Error uploading Aadhaar: {str(e)}"
-        }), 500
 
 
 # ---------------------- RUN APP ----------------------
